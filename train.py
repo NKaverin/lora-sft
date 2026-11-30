@@ -1,4 +1,5 @@
 import json
+import matplotlib.pyplot as plt
 
 import torch
 from peft import LoraConfig
@@ -11,6 +12,16 @@ from main import MODEL_ID, RESULTS_DIR
 TRAIN_SIZE = 5000
 MAX_LENGTH = 256
 OUTPUT_DIR = "runs/lora"
+
+def plot_loss(log):
+    # The last entry is the run summary, no loss key
+    points = [entry for entry in log if "loss" in entry]
+    steps = [entry["step"] for entry in points]
+    losses = [entry["loss"] for entry in points]
+    plt.plot(steps, losses)
+    plt.xlabel("step")
+    plt.ylabel("loss")
+    plt.savefig(RESULTS_DIR / "loss.png")
 
 def main():
     splits = load_splits()
@@ -34,6 +45,7 @@ def main():
         num_train_epochs=1,
         logging_steps=10,
         save_strategy="no",
+        max_steps=20,
     )
     trainer = SFTTrainer(
         model=model,
@@ -43,6 +55,15 @@ def main():
         peft_config=peft_config,
     )
     trainer.model.print_trainable_parameters()
+    trainer.train()
+    trainer.save_model(OUTPUT_DIR)
+    peak_mb = torch.cuda.max_memory_allocated() / 2**20
+    print("peak GPU MB", peak_mb)
+    RESULTS_DIR.mkdir(exist_ok=True)
+    log = trainer.state.log_history
+    path = RESULTS_DIR / "train_log.json"
+    path.write_text(json.dumps(log, indent=2))
+    plot_loss(log)
 
 
 if __name__ == "__main__":
