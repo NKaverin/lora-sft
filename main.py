@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from pathlib import Path
 import torch
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -6,6 +8,7 @@ from data import load_splits, to_example
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 MAX_NEW_TOKENS = 256
+RESULTS_DIR = Path("results")
 
 def answer(model, tokenizer, messages, **generate_kwargs):
     # Thinking level puts an empty block in the prompt
@@ -40,6 +43,22 @@ def is_valid(sql, context):
     finally:
         connection.close()
 
+def evaluate(model, tokenizer, rows):
+    exact = 0
+    valid = 0
+    predictions = []
+    for row in tqdm(rows):
+        messages = to_example(row)["prompt"]
+        prediction = answer(model, tokenizer, messages, do_sample=False)
+        sql = normalise(prediction)
+        exact += sql == normalise(row["answer"])
+        valid += is_valid(sql, row["context"])
+        predictions.append(
+            {"question": row["question"], "gold": row["answer"], "prediction": prediction}
+        )
+    n = len(rows)
+    return {"exact_match": exact / n, "valid": valid / n, "predictions": predictions}
+
 def main():
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     splits = load_splits()
@@ -52,17 +71,12 @@ def main():
     print("GPU MB", mb)
     peak_mb = torch.cuda.max_memory_allocated() / 2**20
     print("peak GPU MB", peak_mb)
-    exact = 0
-    valid = 0
-    for row in tqdm(splits["test"]):
-        messages = to_example(row)["prompt"]
-        prediction = answer(model, tokenizer, messages, do_sample=False)
-        sql = normalise(prediction)
-        exact += sql == normalise(row["answer"])
-        valid += is_valid(sql, row["context"])
-    n = len(splits["test"])
-    print("exact match", exact / n)
-    print("valid", valid / n)
+    results = evaluate(model, tokenizer, splits["test"])
+    print("exact match", results["exact_match"])
+    print("valid", results["valid"])
+    RESULTS_DIR.mkdir(exist_ok=True)
+    path = RESULTS_DIR / "baseline.json"
+    path.write_text(json.dumps(results, indent=2))
 
 
 if __name__ == "__main__":
