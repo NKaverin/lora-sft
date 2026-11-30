@@ -1,9 +1,10 @@
 import torch
+from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from data import load_splits, to_example
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
-MAX_NEW_TOKENS = 200
+MAX_NEW_TOKENS = 256
 
 def answer(model, tokenizer, messages, **generate_kwargs):
     # Thinking level puts an empty block in the prompt
