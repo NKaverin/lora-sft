@@ -1,7 +1,9 @@
 import json
 import sqlite3
+import sys
 from pathlib import Path
 import torch
+from peft import PeftModel
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from data import load_splits, to_example
@@ -60,12 +62,18 @@ def evaluate(model, tokenizer, rows):
     return {"exact_match": exact / n, "valid": valid / n, "predictions": predictions}
 
 def main():
+    # An adapter folder
+    adapter = sys.argv[1] if len(sys.argv) > 1 else None
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     splits = load_splits()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_ID, dtype=torch.bfloat16
     ).to(device)
+    name = "baseline"
+    if adapter:
+        model = PeftModel.from_pretrained(model, adapter)
+        name = Path(adapter).name
     print("params", model.num_parameters())
     mb = torch.cuda.memory_allocated() / 2**20
     print("GPU MB", mb)
@@ -75,7 +83,7 @@ def main():
     print("exact match", results["exact_match"])
     print("valid", results["valid"])
     RESULTS_DIR.mkdir(exist_ok=True)
-    path = RESULTS_DIR / "baseline.json"
+    path = RESULTS_DIR / (name + ".json")
     path.write_text(json.dumps(results, indent=2))
 
 
