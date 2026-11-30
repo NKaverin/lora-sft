@@ -1,3 +1,4 @@
+import sqlite3
 import torch
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -20,6 +21,24 @@ def answer(model, tokenizer, messages, **generate_kwargs):
     # Generate returns prompt and answer, keep only answer
     new_tokens = output[0, inputs["input_ids"].shape[1]:]
     return tokenizer.decode(new_tokens, skip_special_tokens=True)
+
+def normalise(sql):
+    # Models often wrap code in a markdown fence
+    if "```" in sql:
+        sql = sql.split("```")[1].removeprefix("sql")
+    sql = sql.strip().rstrip(";")
+    return " ".join(sql.split()).lower()
+
+def is_valid(sql, context):
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.executescript(context)
+        connection.execute("EXPLAIN " + sql)
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        connection.close()
 
 def main():
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
