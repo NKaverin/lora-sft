@@ -52,8 +52,18 @@ def main():
     print("GPU MB", mb)
     peak_mb = torch.cuda.max_memory_allocated() / 2**20
     print("peak GPU MB", peak_mb)
+    exact = 0
+    valid = 0
+    for row in tqdm(splits["test"]):
+        messages = to_example(row)["prompt"]
+        prediction = answer(model, tokenizer, messages, do_sample=False)
+        sql = normalise(prediction)
+        exact += sql == normalise(row["answer"])
+        valid += is_valid(sql, row["context"])
+    n = len(splits["test"])
+    print("exact match", exact / n)
+    print("valid", valid / n)
 
-    
 
 if __name__ == "__main__":
     main()
