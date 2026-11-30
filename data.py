@@ -26,4 +26,5 @@ def to_example(row):
             {"role": "user", "content": user}
         ],
         "completion": [{"role": "assistant", "content": row["answer"]}],
+        "chat_template_kwargs": {"enable_thinking": False},
     }
