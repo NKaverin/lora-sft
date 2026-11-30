@@ -45,7 +45,6 @@ def main():
         num_train_epochs=1,
         logging_steps=10,
         save_strategy="no",
-        max_steps=20,
     )
     trainer = SFTTrainer(
         model=model,
