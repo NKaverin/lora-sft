@@ -20,7 +20,8 @@ Greedy decoding on the 200 questions, exact match after normalising. Quote blind
 - `lora` is rank 16, `r4` and `r64` are rank 4 and 64, with alpha = rank * 2, McNemar's test gives p = 0.15 and p = 0.77 for ranks 4 and 64 accordingly.
 - A lot of misses of a base model are quotes 2% vs 29% quote blind.
 - Merging the adapter into the weights changed 1 of 200 answers.
-- Qwen3-1.7B with a 4-bit base 0.785 against 0.76 for 0.6B, McNemar p = 0.29
+- Qwen3-1.7B with a 4-bit base 0.785 against 0.76 for 0.6B, McNemar p = 0.29.
+- No adapters differ significantly from another.
 
 ![Training loss, rank 16 on Qwen3-0.6B](results/loss.png)
 
