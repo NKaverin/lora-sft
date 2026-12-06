@@ -5,11 +5,11 @@ import matplotlib.pyplot as plt
 
 import torch
 from peft import LoraConfig
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoTokenizer
 from trl import SFTConfig, SFTTrainer
 
 from data import load_splits, to_example
-from main import MODEL_ID, RESULTS_DIR
+from main import MODEL_ID, RESULTS_DIR, load_model
 
 TRAIN_SIZE = 5000
 MAX_LENGTH = 256
@@ -29,11 +29,16 @@ def main():
     # Alpha follows the rank
     rank = int(sys.argv[1])
     name = "r" + str(rank)
+    # An option to pass another base model in the second argument
+    model_id = sys.argv[2] if len(sys.argv) > 2 else MODEL_ID
+    if model_id != MODEL_ID:
+        # eg Qwen/Qwen3-1.7B -> qwen3-1.7b-r16
+        name = model_id.split("/")[-1].lower() + "-" + name
     splits = load_splits()
     train = splits["train"].select(range(TRAIN_SIZE))
     train = train.map(to_example, remove_columns=train.column_names)
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.bfloat16)
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    model = load_model(model_id)
     peft_config = LoraConfig(
         r=rank,
         lora_alpha=2 * rank,
