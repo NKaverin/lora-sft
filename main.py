@@ -3,14 +3,32 @@ import sqlite3
 import sys
 from pathlib import Path
 import torch
-from peft import PeftModel
+from peft import PeftConfig, PeftModel
 from tqdm import tqdm
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from data import load_splits, to_example
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 MAX_NEW_TOKENS = 256
 RESULTS_DIR = Path("results")
+
+def load_model(model_id):
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    quantization = None
+    # Only the 0.6B fits in bfloat16
+    if model_id != MODEL_ID:
+        quantization = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_storage="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        )
+    return AutoModelForCausalLM.from_pretrained(
+        model_id,
+        dtype=torch.bfloat16,
+        quantization_config=quantization,
+        device_map=device,
+    )
 
 def answer(model, tokenizer, messages, **generate_kwargs):
     # Thinking level puts an empty block in the prompt
@@ -64,12 +82,13 @@ def evaluate(model, tokenizer, rows):
 def main():
     # An adapter folder
     adapter = sys.argv[1] if len(sys.argv) > 1 else None
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+    model_id = MODEL_ID
+    if adapter:
+        # Which base model it was trained on
+        model_id = PeftConfig.from_pretrained(adapter).base_model_name_or_path
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
     splits = load_splits()
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID, dtype=torch.bfloat16
-    ).to(device)
+    model = load_model(model_id)
     name = "baseline"
     if adapter:
         model = PeftModel.from_pretrained(model, adapter)
